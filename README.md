@@ -170,5 +170,5 @@ app/
   static/          the web app
 data/              the supplied dataset
 evals/             the eval script and its results
-tests/             30 tests: guardrails, API, MCP over the real transport, agent loop
+tests/             35 tests: guardrails, API, MCP over the real transport, agent loop
 ```

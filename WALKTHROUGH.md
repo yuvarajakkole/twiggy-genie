@@ -52,7 +52,7 @@ confirmation so it cannot drift between preview and placement. There is a test f
 - Order status is a pure function of time, so no worker can get stuck.
 - Injected restaurant text is stripped at seed time: six restaurants in the dataset carry instructions,
   and only the cleaned description ever leaves the service.
-- 34 tests: guardrails, every refusal path, MCP over the real transport with the official client, the
+- 35 tests: guardrails, every refusal path, MCP over the real transport with the official client, the
   agent loop against a scripted model.
 
 ## Things to be honest about
