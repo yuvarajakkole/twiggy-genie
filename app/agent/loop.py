@@ -1,0 +1,142 @@
+"""Genie's agent loop: one user message in, a streamed reply and tool trace out.
+
+The loop is deliberately plain: call the model, run whatever tools it asks for,
+feed the results back, repeat until it answers in words. Everything the tools
+enforce (allergens, diet, the confirmation id) applies here too, because the
+tools are the same functions the MCP server exposes.
+"""
+from __future__ import annotations
+
+import json
+from typing import Awaitable, Callable
+
+from sqlalchemy import select
+
+from ..cart import cart_payload, get_or_create_cart
+from ..config import settings
+from ..db import ChatMessage, User, session_scope
+from ..tools import TOOL_SPECS, call_tool
+from .llm import LLMError, stream_chat
+from .prompts import build_system_prompt
+
+Emit = Callable[[dict], Awaitable[None]]
+
+MAX_HISTORY_MESSAGES = 20
+CART_TOOLS = {"add_to_cart", "view_cart", "preview_order", "place_order", "cancel_order"}
+
+
+def _summary(name: str, output: dict) -> str:
+    """A one-line, human-readable result for the tool trace in the UI."""
+    if not output.get("ok", False):
+        error = output.get("error", {})
+        return error.get("message", "refused")
+    if name == "search_restaurants":
+        return f"{output.get('count', 0)} restaurants in {output.get('city', '')}"
+    if name == "get_menu":
+        return f"{output.get('count', 0)} dishes at {output.get('restaurant_name', '')}"
+    if name in ("add_to_cart", "view_cart"):
+        return f"{output.get('item_count', 0)} items, {output.get('total', 0)} INR"
+    if name == "preview_order":
+        return f"total {output.get('total', 0)} INR, ETA {output.get('eta_minutes', 0)} min"
+    if name == "place_order":
+        return f"order {output.get('order_id', '')[:8]} {output.get('status', '')}"
+    if name == "track_order":
+        return f"{output.get('status', '')}, {output.get('minutes_remaining', '-')} min left"
+    if name == "cancel_order":
+        return "cancelled"
+    return "ok"
+
+
+async def run_turn(user_id: str, session_id: str, message: str, emit: Emit) -> dict:
+    """Run one conversation turn. Returns usage stats for the eval script."""
+    stats = {"tool_calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "latency_ms": 0}
+
+    with session_scope() as db:
+        user = db.get(User, user_id)
+        if user is None:
+            await emit({"type": "error", "message": "unknown user"})
+            return stats
+
+        history = list(db.scalars(
+            select(ChatMessage).where(ChatMessage.user_id == user.id,
+                                      ChatMessage.session_id == session_id)
+            .order_by(ChatMessage.created_at.desc()).limit(MAX_HISTORY_MESSAGES)
+        ))[::-1]
+
+        messages = [{"role": "system", "content": build_system_prompt(db, user)}]
+        messages += [{"role": row.role, "content": row.content} for row in history]
+        messages.append({"role": "user", "content": message})
+
+        db.add(ChatMessage(user_id=user.id, session_id=session_id, role="user", content=message))
+        db.flush()
+
+        reply_parts: list[str] = []
+        previewed_this_turn = False
+
+        async def on_token(text: str) -> None:
+            reply_parts.append(text)
+            await emit({"type": "token", "text": text})
+
+        try:
+            for step in range(settings.agent_max_steps):
+                result = await stream_chat(messages, TOOL_SPECS, on_token=on_token)
+                stats["input_tokens"] += result.input_tokens
+                stats["output_tokens"] += result.output_tokens
+                stats["cost_usd"] += result.cost_usd
+                stats["latency_ms"] += result.latency_ms
+
+                if not result.tool_calls:
+                    break
+
+                messages.append({
+                    "role": "assistant",
+                    "content": result.text or None,
+                    "tool_calls": [{
+                        "id": call.id,
+                        "type": "function",
+                        "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+                    } for call in result.tool_calls],
+                })
+
+                for call in result.tool_calls:
+                    stats["tool_calls"] += 1
+                    await emit({"type": "tool_call", "name": call.name,
+                                "arguments": call.arguments, "step": step})
+
+                    if call.name == "preview_order":
+                        previewed_this_turn = True
+
+                    # Hard rule, in code: an order can never be placed in the same
+                    # turn that produced the preview. The user has to answer first.
+                    if call.name == "place_order" and previewed_this_turn:
+                        output = {"ok": False, "error": {
+                            "code": "CONFIRM_WITH_USER_FIRST",
+                            "message": ("You previewed in this same turn. Show the user the cart and total, "
+                                        "wait for their yes, then place the order.")}}
+                    else:
+                        output = call_tool(db, user, call.name, call.arguments)
+                        db.flush()
+
+                    await emit({"type": "tool_result", "name": call.name,
+                                "ok": bool(output.get("ok")), "summary": _summary(call.name, output)})
+                    messages.append({"role": "tool", "tool_call_id": call.id,
+                                     "content": json.dumps(output)[:6000]})
+
+                    if call.name in CART_TOOLS:
+                        cart = get_or_create_cart(db, user)
+                        await emit({"type": "cart", "cart": cart_payload(db, cart)})
+                    if call.name == "place_order" and output.get("ok"):
+                        await emit({"type": "order", "order": output})
+            else:
+                await emit({"type": "error",
+                            "message": "I stopped after too many steps. Try asking in a simpler way."})
+
+        except LLMError as exc:
+            await emit({"type": "error", "message": str(exc)})
+            return stats
+
+        reply = "".join(reply_parts).strip()
+        if reply:
+            db.add(ChatMessage(user_id=user.id, session_id=session_id, role="assistant", content=reply))
+        await emit({"type": "done", "stats": stats})
+        return stats
