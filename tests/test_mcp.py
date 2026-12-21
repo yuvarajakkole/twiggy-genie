@@ -105,6 +105,19 @@ def test_mcp_lists_the_eight_required_tools(server):
 
 
 def test_mcp_rejects_missing_or_bad_tokens(server):
+    # At the transport: no token means 401 before the MCP app sees the request.
+    no_token = httpx.post(f"{server}/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                          headers={"Accept": "application/json, text/event-stream"}, timeout=10)
+    assert no_token.status_code == 401
+    assert "bearer" in no_token.headers.get("www-authenticate", "").lower()
+    assert no_token.json()["error"]["code"] == "UNAUTHORIZED"
+
+    bad_token = httpx.post(f"{server}/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                           headers={"Authorization": "Bearer not-a-token",
+                                    "Accept": "application/json, text/event-stream"}, timeout=10)
+    assert bad_token.status_code == 401
+
+    # And the official client cannot even start a session with a bad token.
     import httpx2
     from mcp import Client
     from mcp.client.streamable_http import streamable_http_client
@@ -112,9 +125,7 @@ def test_mcp_rejects_missing_or_bad_tokens(server):
     async def run():
         http_client = httpx2.AsyncClient(headers={"Authorization": "Bearer not-a-token"})
         async with Client(streamable_http_client(f"{server}/mcp", http_client=http_client)) as client:
-            result = await client.call_tool("view_cart", {})
-            payload = result.structured_content or json.loads(result.content[0].text)
-            assert payload["ok"] is False
-            assert payload["error"]["code"] == "UNAUTHORIZED"
+            await client.call_tool("view_cart", {})
 
-    asyncio.run(run())
+    with pytest.raises(Exception):
+        asyncio.run(run())

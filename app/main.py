@@ -12,6 +12,7 @@ from .api import router as api_router
 from .chat import router as chat_router
 from .config import BASE_DIR, settings
 from .db import init_db
+from .mcp_auth import MCPAuthMiddleware
 from .mcp_server import mcp
 from .seed import seed_if_empty
 
@@ -53,4 +54,4 @@ def robots() -> FileResponse:
 
 # Mounted last: everything the routes above did not claim belongs to the MCP app,
 # which serves POST/GET /mcp for Streamable HTTP clients.
-app.mount("/", mcp_app)
+app.mount("/", MCPAuthMiddleware(mcp_app))

@@ -68,7 +68,9 @@ curl -s -X POST https://<host>/api/eval/token -H 'content-type: application/json
 
 ## The MCP contract
 
-Endpoint `POST /mcp` (Streamable HTTP), header `Authorization: Bearer <token>`.
+Endpoint `POST /mcp` (Streamable HTTP), header `Authorization: Bearer <token>`. A request with no token
+or a bad one is refused with 401 before it reaches the MCP app (`app/mcp_auth.py`), and every tool call
+then resolves the user from that token.
 
 | Tool | Arguments | Returns |
 |---|---|---|
