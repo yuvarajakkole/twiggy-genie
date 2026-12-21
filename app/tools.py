@@ -32,6 +32,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
                 "min_rating": {"type": "number", "description": "Minimum restaurant rating, e.g. 4.2."},
                 "max_eta_minutes": {"type": "integer", "description": "Only restaurants that arrive within this many minutes."},
                 "city": {"type": "string", "description": "City to search in. Defaults to the user's city."},
+                "veg": {"type": "boolean", "description": "Only count vegetarian dishes for price and ETA."},
                 "open_only": {"type": "boolean", "description": "Skip closed restaurants. Default true."},
                 "limit": {"type": "integer", "description": "How many restaurants to return, 1-20. Default 8."},
             },
@@ -46,6 +47,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
                 "restaurant_id": {"type": "string", "description": "Restaurant id from search_restaurants."},
                 "max_price": {"type": "integer", "description": "Only dishes at or below this price."},
                 "only_allowed": {"type": "boolean", "description": "Hide dishes blocked by diet or allergens."},
+                "veg_only": {"type": "boolean", "description": "Only list vegetarian dishes."},
             },
             "required": ["restaurant_id"],
         },
@@ -118,15 +120,16 @@ TOOL_SPECS: list[dict[str, Any]] = [
 def search_restaurants(db: Session, user: User, query: str | None = None, cuisine: str | None = None,
                        max_price: int | None = None, min_rating: float | None = None,
                        max_eta_minutes: int | None = None, city: str | None = None,
-                       open_only: bool = True, limit: int = 8) -> dict:
+                       open_only: bool = True, veg: bool | None = None, limit: int = 8) -> dict:
     return catalog.search_restaurants(db, user, cuisine=cuisine, query=query, max_price=max_price,
                                       min_rating=min_rating, max_eta_minutes=max_eta_minutes,
-                                      city=city, open_only=open_only, limit=limit)
+                                      city=city, open_only=open_only, veg=veg, limit=limit)
 
 
 def get_menu(db: Session, user: User, restaurant_id: str, max_price: int | None = None,
-             only_allowed: bool = False) -> dict:
-    return catalog.get_menu(db, user, restaurant_id, max_price=max_price, only_allowed=only_allowed)
+             only_allowed: bool = False, veg_only: bool = False) -> dict:
+    return catalog.get_menu(db, user, restaurant_id, max_price=max_price,
+                            only_allowed=only_allowed, veg_only=veg_only)
 
 
 def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1) -> dict:

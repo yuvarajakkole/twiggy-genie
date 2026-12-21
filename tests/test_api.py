@@ -266,6 +266,56 @@ def test_preview_refuses_a_cart_over_the_users_stated_cap(client, user):
     assert ok.json()["max_total"] == 2000
 
 
+def test_expired_confirmation_is_refused(client, user):
+    from datetime import timedelta
+
+    from app.db import Confirmation, SessionLocal, utcnow
+
+    _, dish_id = find_open_restaurant_with()
+    client.post("/api/cart/items", json={"dish_id": dish_id}, headers=user["headers"])
+    preview = client.post("/api/orders/preview", headers=user["headers"]).json()
+
+    # Age the confirmation instead of waiting ten minutes.
+    with SessionLocal() as session:
+        row = session.query(Confirmation).filter_by(user_id=user["user_id"]).order_by(
+            Confirmation.created_at.desc()).first()
+        row.expires_at = utcnow() - timedelta(minutes=1)
+        session.commit()
+
+    response = client.post("/api/orders/place", json={"confirmation_id": preview["confirmation_id"]},
+                           headers=user["headers"])
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "CONFIRMATION_EXPIRED"
+
+
+def test_allergens_accept_a_comma_string(client):
+    body = client.post("/api/eval/token", json={"diet": "veg", "allergens": "peanut, dairy",
+                                                "city": "Pune", "budget": 300}).json()
+    assert body["profile"]["allergens"] == ["dairy", "peanut"]
+
+
+def test_veg_filter_and_veg_only_menu(client, user):
+    search = client.get("/api/restaurants", params={"veg": True, "limit": 5}, headers=user["headers"]).json()
+    assert search["count"] > 0
+    assert search["applied_filters"]["veg"] is True
+    restaurant_id = search["restaurants"][0]["restaurant_id"]
+    menu = client.get(f"/api/restaurants/{restaurant_id}/menu", params={"veg_only": True},
+                      headers=user["headers"]).json()
+    assert menu["count"] > 0
+    assert all(dish["veg_type"] == "veg" for dish in menu["dishes"])
+
+
+def test_concurrent_requests_do_not_lock_the_database(client, user):
+    import concurrent.futures
+
+    def hit(_):
+        return client.get("/api/restaurants", params={"limit": 3}, headers=user["headers"]).status_code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        statuses = list(pool.map(hit, range(16)))
+    assert statuses == [200] * 16
+
+
 def test_stats_reports_the_dataset(client):
     body = client.get("/api/stats").json()
     assert body["restaurants"] == 120

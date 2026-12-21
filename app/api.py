@@ -6,7 +6,7 @@ import uuid
 from typing import Iterator
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from . import cart as cart_service
 from . import catalog, orders
 from .auth import (AuthError, create_access_token, decode_access_token, hash_password,
                    token_from_header, verify_password)
+from .config import settings
 from .db import Dish, Profile, Restaurant, SessionLocal, User
 from .errors import ToolError
 from .geo import CITY_CENTERS
@@ -59,6 +60,13 @@ def _tool_call(fn, *args, **kwargs) -> dict:
 
 # --------------------------------------------------------------------------- models
 
+def _split_allergens(value):
+    """Accept both ["peanut"] and "peanut, dairy" so a caller cannot trip on the shape."""
+    if isinstance(value, str):
+        return [part.strip().lower() for part in value.split(",") if part.strip()]
+    return [str(part).strip().lower() for part in value or []]
+
+
 class SignupRequest(BaseModel):
     email: str
     password: str = Field(min_length=8)
@@ -69,6 +77,11 @@ class SignupRequest(BaseModel):
     diet: str = "veg"
     allergens: list[str] = []
     default_budget: int = 500
+
+    @field_validator("allergens", mode="before")
+    @classmethod
+    def _normalise_allergens(cls, value):
+        return _split_allergens(value)
 
 
 class LoginRequest(BaseModel):
@@ -91,6 +104,11 @@ class EvalTokenRequest(BaseModel):
     allergens: list[str] = []
     city: str = "Bengaluru"
     budget: int = 500
+
+    @field_validator("allergens", mode="before")
+    @classmethod
+    def _normalise_allergens(cls, value):
+        return _split_allergens(value)
 
 
 class CartAddRequest(BaseModel):
@@ -209,19 +227,23 @@ def eval_token(body: EvalTokenRequest, db: Session = Depends(get_db)) -> dict:
 @router.get("/restaurants")
 def restaurants(query: str | None = None, cuisine: str | None = None, max_price: int | None = None,
                 min_rating: float | None = None, max_eta_minutes: int | None = None,
-                city: str | None = None, open_only: bool = True, limit: int = 8,
-                user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+                city: str | None = None, open_only: bool = True, veg: bool | None = None,
+                limit: int = 8, user: User = Depends(current_user),
+                db: Session = Depends(get_db)) -> dict:
     return call_tool(db, user, "search_restaurants", {
         "query": query, "cuisine": cuisine, "max_price": max_price, "min_rating": min_rating,
-        "max_eta_minutes": max_eta_minutes, "city": city, "open_only": open_only, "limit": limit,
+        "max_eta_minutes": max_eta_minutes, "city": city, "open_only": open_only, "veg": veg,
+        "limit": limit,
     })
 
 
 @router.get("/restaurants/{restaurant_id}/menu")
 def menu(restaurant_id: str, max_price: int | None = None, only_allowed: bool = False,
-         user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+         veg_only: bool = False, user: User = Depends(current_user),
+         db: Session = Depends(get_db)) -> dict:
     return call_tool(db, user, "get_menu", {
         "restaurant_id": restaurant_id, "max_price": max_price, "only_allowed": only_allowed,
+        "veg_only": veg_only,
     })
 
 
@@ -291,4 +313,6 @@ def stats(db: Session = Depends(get_db)) -> dict:
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True}
+    """Used by the host's health check, and handy when a deploy looks wrong."""
+    return {"ok": True, "llm_ready": settings.llm_ready, "model": settings.llm_model,
+            "llm_base_url": settings.llm_base_url}

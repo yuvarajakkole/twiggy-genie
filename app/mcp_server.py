@@ -62,19 +62,21 @@ def _run(ctx: Context, name: str, arguments: dict) -> dict:
 async def search_restaurants(ctx: Context, query: str | None = None, cuisine: str | None = None,
                              max_price: int | None = None, min_rating: float | None = None,
                              max_eta_minutes: int | None = None, city: str | None = None,
-                             open_only: bool = True, limit: int = 8) -> dict:
+                             open_only: bool = True, veg: bool | None = None, limit: int = 8) -> dict:
     return _run(ctx, "search_restaurants", {
         "query": query, "cuisine": cuisine, "max_price": max_price, "min_rating": min_rating,
-        "max_eta_minutes": max_eta_minutes, "city": city, "open_only": open_only, "limit": limit,
+        "max_eta_minutes": max_eta_minutes, "city": city, "open_only": open_only, "veg": veg,
+        "limit": limit,
     })
 
 
 @mcp.tool(name="get_menu",
           description="List a restaurant's dishes with prices, allergens and whether each is allowed for this user.")
 async def get_menu(ctx: Context, restaurant_id: str, max_price: int | None = None,
-                   only_allowed: bool = False) -> dict:
+                   only_allowed: bool = False, veg_only: bool = False) -> dict:
     return _run(ctx, "get_menu", {
         "restaurant_id": restaurant_id, "max_price": max_price, "only_allowed": only_allowed,
+        "veg_only": veg_only,
     })
 
 

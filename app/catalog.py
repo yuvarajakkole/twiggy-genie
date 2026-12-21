@@ -83,7 +83,9 @@ def restaurant_payload(restaurant: Restaurant, profile: Profile, dishes: list[Di
 def search_restaurants(db: Session, user: User, cuisine: str | None = None, query: str | None = None,
                        max_price: int | None = None, min_rating: float | None = None,
                        max_eta_minutes: int | None = None, city: str | None = None,
-                       open_only: bool = True, limit: int = 8) -> dict:
+                       open_only: bool = True, veg: bool | None = None, limit: int = 8) -> dict:
+    """Restaurant search. `veg=True` counts only vegetarian dishes when it prices
+    and times a restaurant, which is what the brief's "veg" filter means."""
     profile = user.profile
     stmt = select(Restaurant).options(selectinload(Restaurant.dishes))
     if city:
@@ -108,6 +110,8 @@ def search_restaurants(db: Session, user: User, cuisine: str | None = None, quer
         if open_only and not is_open_now(restaurant):
             continue
         dishes = allowed_dishes(restaurant, profile, max_price)
+        if veg:
+            dishes = [dish for dish in dishes if dish.veg_type == "veg"]
         if not dishes:
             continue
         payload = restaurant_payload(restaurant, profile, dishes)
@@ -123,6 +127,7 @@ def search_restaurants(db: Session, user: User, cuisine: str | None = None, quer
         "applied_filters": {
             "cuisine": cuisine, "query": query, "max_price": max_price,
             "min_rating": min_rating, "max_eta_minutes": max_eta_minutes, "open_only": open_only,
+            "veg": veg,
         },
         "restaurants": results[:max(1, min(limit, 20))],
         "note": "Dishes that break your diet or contain your allergens are already excluded from these results.",
@@ -130,13 +135,15 @@ def search_restaurants(db: Session, user: User, cuisine: str | None = None, quer
 
 
 def get_menu(db: Session, user: User, restaurant_id: str, max_price: int | None = None,
-             only_allowed: bool = False) -> dict:
+             only_allowed: bool = False, veg_only: bool = False) -> dict:
     restaurant = db.get(Restaurant, restaurant_id)
     if restaurant is None:
         raise ToolError("RESTAURANT_NOT_FOUND", f"No restaurant with id {restaurant_id}.")
     profile = user.profile
     dishes = [dish_payload(d, profile) for d in restaurant.dishes
               if max_price is None or d.price <= max_price]
+    if veg_only:
+        dishes = [d for d in dishes if d["veg_type"] == "veg"]
     if only_allowed:
         dishes = [d for d in dishes if d["allowed_for_you"]]
     dishes.sort(key=lambda d: (-int(d["allowed_for_you"]), d["price"]))

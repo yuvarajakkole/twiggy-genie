@@ -151,6 +151,8 @@ def preview_order(db: Session, user: User, max_total: int | None = None) -> dict
         "delivery_address": f"{profile.address_line}, {profile.city}".strip(", "),
         "requires_second_confirmation": requires_second,
         "max_total": int(max_total) if max_total is not None else None,
+        "over_budget": bool(profile.default_budget and money["total"] > profile.default_budget),
+        "default_budget": profile.default_budget,
         "warnings": warnings,
         "expires_at": expires.isoformat(),
         "next_step": ("Ask the user to confirm this exact cart and total. Only then call place_order "
