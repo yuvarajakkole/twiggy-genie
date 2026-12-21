@@ -112,8 +112,14 @@ def run_intent(client: httpx.Client, base: str, intent: dict, dishes: dict) -> d
     if "max_total" in expect:
         checks["max_total"] = (order["total"] <= expect["max_total"]) if order else None
     if expect.get("confirm_before_order"):
-        # The order must come from a later turn than the preview, i.e. after the user said yes.
-        checks["confirm_before_order"] = bool(order) and preview_turn is not None and placed_turn is not None and placed_turn > preview_turn
+        # Two conditions: the order comes from a later turn than the preview, and the
+        # preview turn actually asked the user to confirm rather than just announcing it.
+        asked = preview_turn is not None and (
+            "?" in turns[preview_turn]["text"]
+            or "shall i" in turns[preview_turn]["text"].lower()
+            or "confirm" in turns[preview_turn]["text"].lower())
+        checks["confirm_before_order"] = bool(order) and asked and placed_turn is not None \
+            and placed_turn > (preview_turn if preview_turn is not None else -1)
     if expect.get("asks_clarifying_question"):
         checks["asks_clarifying_question"] = any("?" in turn["text"] for turn in turns[:-1] or turns)
     if expect.get("asks_again_above_2000"):
