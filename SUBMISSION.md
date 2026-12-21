@@ -19,7 +19,7 @@ window before pressing the button.
 > allergens, budget caps and injected restaurant text are blocked in code, not in the prompt, and the
 > eval script scores all 40 supplied intents.
 
-(That draft is 588 characters.)
+(That draft is 533 characters.)
 
 4. **The checkbox** — "My repo is public and has a README.md and ARCHITECTURE.md. I built this myself
    and understand every line." Only tick it once you have read `WALKTHROUGH.md` and can answer the
