@@ -1,1 +1,109 @@
-<!doctype html><title>Twiggy Genie</title><p>UI coming up.
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Twiggy Genie</title>
+  <meta name="description" content="Order food from Twiggy by chatting with Genie, over the same MCP tools any AI assistant can use." />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">T</span>
+      <span class="brand-name">Twiggy <em>Genie</em></span>
+      <span class="tag">MCP tools · same contract</span>
+    </div>
+    <div class="profile" id="profile">
+      <span class="muted">Not signed in</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card chat">
+      <div class="messages" id="messages" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <h1>Order food by talking.</h1>
+          <p>Genie uses the same eight MCP tools any assistant can call: search, menu, cart, preview, place, track, cancel.
+            Diet and allergens are enforced by the server, not by the chat.</p>
+          <div class="chips">
+            <button class="chip" data-prompt="order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian">spicy under ₹300, no peanuts</button>
+            <button class="chip" data-prompt="get me a light jain lunch">light jain lunch</button>
+            <button class="chip" data-prompt="I want a biryani under 400">biryani under ₹400</button>
+            <button class="chip" data-prompt="where is my order?">where is my order?</button>
+          </div>
+        </div>
+      </div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <input id="input" name="message" placeholder="Order something spicy under ₹300 that arrives in 30 minutes, no peanuts…" />
+        <button type="submit" id="send">Send</button>
+      </form>
+      <p class="hint">Follow-ups work too: “make it two”, “swap the paneer for something less spicy”, “cancel that”.</p>
+    </section>
+
+    <aside class="side">
+      <section class="card cart" id="cart">
+        <h2>Cart</h2>
+        <div class="cart-body" id="cartBody"><p class="muted">Nothing yet. Ask Genie for something.</p></div>
+      </section>
+
+      <section class="card order" id="order" hidden>
+        <h2>Order</h2>
+        <div class="order-body" id="orderBody"></div>
+      </section>
+
+      <section class="card trace" id="traceCard" hidden>
+        <h2>Tool calls</h2>
+        <ol class="trace-list" id="traceList"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <div class="overlay" id="authOverlay">
+    <div class="card auth">
+      <h2>Sign in to Twiggy</h2>
+      <p class="muted">Your diet, allergens and budget drive every guardrail.</p>
+      <div class="tabs">
+        <button class="tab active" data-tab="login">Log in</button>
+        <button class="tab" data-tab="signup">Sign up</button>
+      </div>
+
+      <form id="loginForm" class="form">
+        <label>Email <input name="email" type="email" required value="yuvaraj@example.com" /></label>
+        <label>Password <input name="password" type="password" required value="twiggy1234" /></label>
+        <button type="submit">Log in</button>
+      </form>
+
+      <form id="signupForm" class="form" hidden>
+        <label>Name <input name="name" required value="Yuvaraj" /></label>
+        <label>Email <input name="email" type="email" required value="yuvaraj@example.com" /></label>
+        <label>Password <input name="password" type="password" required minlength="8" value="twiggy1234" /></label>
+        <label>City
+          <select name="city">
+            <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+            <option>Hyderabad</option><option>Pune</option><option>Chennai</option>
+          </select>
+        </label>
+        <label>Diet
+          <select name="diet">
+            <option value="veg">Vegetarian</option>
+            <option value="nonveg">Non-vegetarian</option>
+            <option value="jain">Jain</option>
+            <option value="eggetarian">Eggetarian</option>
+          </select>
+        </label>
+        <label>Allergens <input name="allergens" placeholder="peanut, dairy" /></label>
+        <label>Budget per order (₹) <input name="default_budget" type="number" value="500" min="100" step="50" /></label>
+        <button type="submit">Create account</button>
+      </form>
+
+      <p class="divider"><span>or</span></p>
+      <button class="ghost" id="demoBtn">Start with a demo profile (veg, no peanuts, Bengaluru)</button>
+      <p class="error" id="authError" hidden></p>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

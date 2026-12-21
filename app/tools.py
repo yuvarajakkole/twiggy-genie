@@ -71,8 +71,15 @@ TOOL_SPECS: list[dict[str, Any]] = [
     {
         "name": "preview_order",
         "description": ("Validate the cart and return a confirmation_id plus the final total and ETA. Nothing is "
-                        "ordered yet. place_order will not work without this id."),
-        "parameters": {"type": "object", "properties": {}},
+                        "ordered yet. place_order will not work without this id. Pass max_total when the user "
+                        "named the most they will pay, and the tool will refuse a cart over that."),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "max_total": {"type": "integer",
+                              "description": "The user's stated ceiling for the whole order, including delivery."},
+            },
+        },
     },
     {
         "name": "place_order",
@@ -130,8 +137,8 @@ def view_cart(db: Session, user: User) -> dict:
     return cart_service.view_cart(db, user)
 
 
-def preview_order(db: Session, user: User) -> dict:
-    return orders.preview_order(db, user)
+def preview_order(db: Session, user: User, max_total: int | None = None) -> dict:
+    return orders.preview_order(db, user, max_total=max_total)
 
 
 def place_order(db: Session, user: User, confirmation_id: str, confirm_above_2000: bool = False) -> dict:

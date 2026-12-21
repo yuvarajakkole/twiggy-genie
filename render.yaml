@@ -1,0 +1,23 @@
+# Render blueprint: one free web service, no database service to expire.
+# In the dashboard, set LLM_API_KEY by hand (it is a secret, never committed).
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite:///./twiggy.db
+      - key: LLM_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: LLM_MODEL
+        value: gemini-2.0-flash
+      - key: LLM_API_KEY
+        sync: false
+      - key: PYTHON_VERSION
+        value: "3.12.6"

@@ -185,6 +185,9 @@ class Confirmation(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     cart_hash: Mapped[str] = mapped_column(String(64))
     total: Mapped[int] = mapped_column(Integer)
+    # The spending cap the user stated for this order, if any. Stored with the
+    # confirmation so the cap cannot drift between preview and placement.
+    max_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
     requires_second: Mapped[bool] = mapped_column(Boolean, default=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -199,6 +202,11 @@ class ChatMessage(Base):
     session_id: Mapped[str] = mapped_column(String(36), index=True)
     role: Mapped[str] = mapped_column(String(16))
     content: Mapped[str] = mapped_column(Text, default="")
+    # Assistant messages that asked for tools, and the tool results themselves, are
+    # stored too: the model needs its own previous tool trace to carry on a
+    # conversation, for example to reuse the confirmation id from the last turn.
+    tool_calls_json: Mapped[str] = mapped_column(Text, default="")
+    tool_call_id: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

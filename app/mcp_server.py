@@ -90,8 +90,8 @@ async def view_cart(ctx: Context) -> dict:
 
 @mcp.tool(name="preview_order",
           description="Validate the cart and return a confirmation_id, final total and ETA. Nothing is ordered yet.")
-async def preview_order(ctx: Context) -> dict:
-    return _run(ctx, "preview_order", {})
+async def preview_order(ctx: Context, max_total: int | None = None) -> dict:
+    return _run(ctx, "preview_order", {"max_total": max_total})
 
 
 @mcp.tool(name="place_order",

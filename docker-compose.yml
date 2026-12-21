@@ -1,0 +1,16 @@
+services:
+  twiggy:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/twiggy.db
+      PUBLIC_BASE_URL: http://localhost:8000
+    volumes:
+      - twiggy-data:/data
+    restart: unless-stopped
+
+volumes:
+  twiggy-data:

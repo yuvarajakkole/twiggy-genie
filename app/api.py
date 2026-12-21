@@ -246,8 +246,9 @@ def empty_cart(user: User = Depends(current_user), db: Session = Depends(get_db)
 
 
 @router.post("/orders/preview")
-def preview(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    return _tool_call(orders.preview_order, db, user)
+def preview(max_total: int | None = None, user: User = Depends(current_user),
+            db: Session = Depends(get_db)) -> dict:
+    return _tool_call(orders.preview_order, db, user, max_total=max_total)
 
 
 @router.post("/orders/place")

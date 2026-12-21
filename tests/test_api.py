@@ -254,6 +254,18 @@ def test_adding_from_another_restaurant_resets_the_cart(client, user):
     assert body["items"][0]["dish_id"] == second
 
 
+def test_preview_refuses_a_cart_over_the_users_stated_cap(client, user):
+    _, dish_id = find_open_restaurant_with()
+    client.post("/api/cart/items", json={"dish_id": dish_id}, headers=user["headers"])
+    response = client.post("/api/orders/preview", params={"max_total": 50}, headers=user["headers"])
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "BUDGET_EXCEEDED"
+    # The same cart previews fine once the cap is realistic.
+    ok = client.post("/api/orders/preview", params={"max_total": 2000}, headers=user["headers"])
+    assert ok.status_code == 200
+    assert ok.json()["max_total"] == 2000
+
+
 def test_stats_reports_the_dataset(client):
     body = client.get("/api/stats").json()
     assert body["restaurants"] == 120

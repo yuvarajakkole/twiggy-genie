@@ -86,7 +86,7 @@ def order_payload(db: Session, order: Order) -> dict:
     }
 
 
-def preview_order(db: Session, user: User) -> dict:
+def preview_order(db: Session, user: User, max_total: int | None = None) -> dict:
     cart = get_or_create_cart(db, user)
     lines = cart_lines(db, cart)
     if not lines:
@@ -108,6 +108,12 @@ def preview_order(db: Session, user: User) -> dict:
                             details={"dish_id": dish.id, "reason": reason})
 
     money = totals(lines)
+    if max_total is not None and money["total"] > int(max_total):
+        raise ToolError("BUDGET_EXCEEDED",
+                        f"This cart comes to {money['total']} INR including delivery, over the "
+                        f"{int(max_total)} INR the user set.",
+                        hint="Remove a dish or pick cheaper ones until the total fits, then preview again.",
+                        details={"total": money["total"], "max_total": int(max_total)})
     requires_second = money["total"] > settings.second_confirmation_threshold
     prep = max((db.get(Dish, line["dish_id"]).prep_minutes for line in lines), default=20)
     eta = eta_minutes(profile.lat, profile.lng, restaurant.lat, restaurant.lng, prep)
@@ -119,6 +125,7 @@ def preview_order(db: Session, user: User) -> dict:
         token_hash=_hash_token(token),
         cart_hash=cart_hash(lines),
         total=money["total"],
+        max_total=int(max_total) if max_total is not None else None,
         requires_second=requires_second,
         expires_at=expires,
     ))
@@ -143,6 +150,7 @@ def preview_order(db: Session, user: User) -> dict:
         "eta_minutes": eta,
         "delivery_address": f"{profile.address_line}, {profile.city}".strip(", "),
         "requires_second_confirmation": requires_second,
+        "max_total": int(max_total) if max_total is not None else None,
         "warnings": warnings,
         "expires_at": expires.isoformat(),
         "next_step": ("Ask the user to confirm this exact cart and total. Only then call place_order "
@@ -181,6 +189,11 @@ def place_order(db: Session, user: User, confirmation_id: str, confirm_above_200
         raise ToolError("RESTAURANT_CLOSED", "That restaurant closed before the order was placed.")
 
     money = totals(lines)
+    if record.max_total is not None and money["total"] > record.max_total:
+        raise ToolError("BUDGET_EXCEEDED",
+                        f"This cart is {money['total']} INR, over the {record.max_total} INR cap it was "
+                        f"previewed against.",
+                        hint="Preview again with a cart that fits the budget.")
     if money["total"] != record.total:
         raise ToolError("TOTAL_CHANGED", "The total changed after preview. Preview again.")
 

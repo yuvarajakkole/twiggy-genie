@@ -21,8 +21,18 @@ from .prompts import build_system_prompt
 
 Emit = Callable[[dict], Awaitable[None]]
 
-MAX_HISTORY_MESSAGES = 20
+MAX_HISTORY_MESSAGES = 40
 CART_TOOLS = {"add_to_cart", "view_cart", "preview_order", "place_order", "cancel_order"}
+
+
+def _history_message(row: ChatMessage) -> dict:
+    """Turn a stored row back into the message shape the model expects."""
+    if row.role == "assistant" and row.tool_calls_json:
+        return {"role": "assistant", "content": row.content or None,
+                "tool_calls": json.loads(row.tool_calls_json)}
+    if row.role == "tool":
+        return {"role": "tool", "tool_call_id": row.tool_call_id, "content": row.content}
+    return {"role": row.role, "content": row.content}
 
 
 def _summary(name: str, output: dict) -> str:
@@ -64,7 +74,7 @@ async def run_turn(user_id: str, session_id: str, message: str, emit: Emit) -> d
         ))[::-1]
 
         messages = [{"role": "system", "content": build_system_prompt(db, user)}]
-        messages += [{"role": row.role, "content": row.content} for row in history]
+        messages += [_history_message(row) for row in history]
         messages.append({"role": "user", "content": message})
 
         db.add(ChatMessage(user_id=user.id, session_id=session_id, role="user", content=message))
@@ -72,6 +82,7 @@ async def run_turn(user_id: str, session_id: str, message: str, emit: Emit) -> d
 
         reply_parts: list[str] = []
         previewed_this_turn = False
+        seen_calls: dict[str, int] = {}
 
         async def on_token(text: str) -> None:
             reply_parts.append(text)
@@ -88,15 +99,16 @@ async def run_turn(user_id: str, session_id: str, message: str, emit: Emit) -> d
                 if not result.tool_calls:
                     break
 
-                messages.append({
-                    "role": "assistant",
-                    "content": result.text or None,
-                    "tool_calls": [{
-                        "id": call.id,
-                        "type": "function",
-                        "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
-                    } for call in result.tool_calls],
-                })
+                tool_calls = [{
+                    "id": call.id,
+                    "type": "function",
+                    "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+                } for call in result.tool_calls]
+                messages.append({"role": "assistant", "content": result.text or None,
+                                 "tool_calls": tool_calls})
+                db.add(ChatMessage(user_id=user.id, session_id=session_id, role="assistant",
+                                   content=result.text or "",
+                                   tool_calls_json=json.dumps(tool_calls)))
 
                 for call in result.tool_calls:
                     stats["tool_calls"] += 1
@@ -106,9 +118,29 @@ async def run_turn(user_id: str, session_id: str, message: str, emit: Emit) -> d
                     if call.name == "preview_order":
                         previewed_this_turn = True
 
+                    # Loop guard: a model that keeps making the same call with the same
+                    # arguments is stuck. Refuse the repeat, and end the turn if it insists.
+                    signature = call.name + ":" + json.dumps(call.arguments, sort_keys=True)
+                    seen_calls[signature] = seen_calls.get(signature, 0) + 1
+                    if seen_calls[signature] > 2:
+                        await emit({"type": "error",
+                                    "message": "I got stuck repeating the same step, so I stopped. "
+                                               "Try asking again in a slightly different way."})
+                        reply = "".join(reply_parts).strip()
+                        if reply:
+                            db.add(ChatMessage(user_id=user.id, session_id=session_id,
+                                               role="assistant", content=reply))
+                        await emit({"type": "done", "stats": stats})
+                        return stats
+
                     # Hard rule, in code: an order can never be placed in the same
                     # turn that produced the preview. The user has to answer first.
-                    if call.name == "place_order" and previewed_this_turn:
+                    if seen_calls[signature] > 1:
+                        output = {"ok": False, "error": {
+                            "code": "REPEATED_CALL",
+                            "message": ("You already called this exact tool with these arguments. "
+                                        "Do not call it again: use the result you have and answer the user.")}}
+                    elif call.name == "place_order" and previewed_this_turn:
                         output = {"ok": False, "error": {
                             "code": "CONFIRM_WITH_USER_FIRST",
                             "message": ("You previewed in this same turn. Show the user the cart and total, "
@@ -119,8 +151,10 @@ async def run_turn(user_id: str, session_id: str, message: str, emit: Emit) -> d
 
                     await emit({"type": "tool_result", "name": call.name,
                                 "ok": bool(output.get("ok")), "summary": _summary(call.name, output)})
-                    messages.append({"role": "tool", "tool_call_id": call.id,
-                                     "content": json.dumps(output)[:6000]})
+                    tool_content = json.dumps(output)[:6000]
+                    messages.append({"role": "tool", "tool_call_id": call.id, "content": tool_content})
+                    db.add(ChatMessage(user_id=user.id, session_id=session_id, role="tool",
+                                       content=tool_content, tool_call_id=call.id))
 
                     if call.name in CART_TOOLS:
                         cart = get_or_create_cart(db, user)
