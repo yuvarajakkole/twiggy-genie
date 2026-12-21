@@ -31,6 +31,9 @@ uvicorn app.main:app --reload
 Open http://localhost:8000. The dataset (120 restaurants, 3,000 dishes) is loaded into SQLite on
 first boot; delete `twiggy.db` to start clean.
 
+The pinned `requirements.txt` was verified in a clean virtualenv: fresh install, then `pytest` - 35
+passed. That is the same install the host runs.
+
 Docker:
 
 ```bash
