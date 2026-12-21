@@ -67,6 +67,10 @@ def test_mcp_lists_the_eight_required_tools(server):
             names = sorted(t.name for t in tools.tools)
             assert names == ["add_to_cart", "cancel_order", "get_menu", "place_order", "preview_order",
                              "search_restaurants", "track_order", "view_cart"]
+            # Every tool publishes a typed input schema and a typed output schema.
+            for tool in tools.tools:
+                assert tool.input_schema and tool.input_schema.get("type") == "object", tool.name
+                assert tool.output_schema and tool.output_schema.get("type") == "object", tool.name
 
             search = await client.call_tool("search_restaurants", {"max_eta_minutes": 45, "limit": 3})
             payload = search.structured_content or json.loads(search.content[0].text)

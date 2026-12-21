@@ -24,7 +24,7 @@ Everything the brief marks mandatory, and the file and function that satisfies i
 | M2 | Carts | `app/cart.py::add_to_cart`, `view_cart`, `cart_payload` |
 | M2 | Order lifecycle PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED driven by a simulator | `app/orders.py::TIMELINE`, `status_for`, `refresh_status` |
 | M2 | Closed restaurants cannot take orders | `app/catalog.py::is_open_now`, enforced in `cart.add_to_cart`, `orders.preview_order`, `orders.place_order` |
-| M3 | Typed input and output schemas | Python type hints on each `@mcp.tool` in `app/mcp_server.py`; JSON schemas for the agent in `app/tools.py::TOOL_SPECS` |
+| M3 | Typed input and output schemas | Input schemas from the type hints on each `@mcp.tool` in `app/mcp_server.py`; output schemas from the `TypedDict`s in `app/tool_schemas.py` (asserted in `tests/test_mcp.py`); JSON schemas for the agent in `app/tools.py::TOOL_SPECS` |
 | M3 | Per-user auth on the MCP endpoint | `app/mcp_auth.py` (401 before the MCP app), `app/mcp_server.py::_session` (bearer → JWT → user), tested with a bad token |
 | M3 | Works from a real client | `tests/test_mcp.py` uses the official MCP client over Streamable HTTP |
 | M3 | `place_order` never succeeds without a valid, unexpired confirmation id | `app/orders.py::place_order` (invalid, used, expired, changed cart, other user, budget drift) |

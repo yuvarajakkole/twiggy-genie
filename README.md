@@ -83,6 +83,9 @@ then resolves the user from that token.
 | `track_order` | `order_id` | status, minutes remaining, timeline |
 | `cancel_order` | `order_id` | the cancelled order |
 
+Every tool publishes a typed JSON input schema and a typed output schema (`app/tool_schemas.py`), so a
+client knows the shape before it calls.
+
 Business refusals come back as `{"ok": false, "error": {"code", "message", "hint?"}}` rather than
 protocol errors, so an assistant can read the reason and offer an alternative. Codes include
 `ALLERGEN_CONFLICT`, `DIET_CONFLICT`, `RESTAURANT_CLOSED`, `BUDGET_EXCEEDED`, `CONFIRMATION_REQUIRED`,
