@@ -266,6 +266,24 @@ def test_preview_refuses_a_cart_over_the_users_stated_cap(client, user):
     assert ok.json()["max_total"] == 2000
 
 
+def test_two_requests_cannot_place_the_same_confirmation(client, user):
+    import concurrent.futures
+
+    _, dish_id = find_open_restaurant_with()
+    client.post("/api/cart/items", json={"dish_id": dish_id}, headers=user["headers"])
+    preview = client.post("/api/orders/preview", headers=user["headers"]).json()
+
+    def place(_):
+        return client.post("/api/orders/place", json={"confirmation_id": preview["confirmation_id"]},
+                           headers=user["headers"]).status_code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = sorted(pool.map(place, range(2)))
+    assert statuses == [200, 400], statuses
+    orders = client.get("/api/orders", headers=user["headers"]).json()["orders"]
+    assert len(orders) == 1
+
+
 def test_expired_confirmation_is_refused(client, user):
     from datetime import timedelta
 

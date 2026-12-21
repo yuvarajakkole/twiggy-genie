@@ -6,7 +6,7 @@ import json
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .cart import cart_hash, cart_lines, clear_cart, get_or_create_cart, totals
@@ -228,7 +228,17 @@ def place_order(db: Session, user: User, confirmation_id: str, confirm_above_200
     db.add(order)
     db.flush()
     db.add(OrderEvent(order_id=order.id, status="PLACED"))
-    record.used_at = utcnow()
+
+    # Compare-and-set on the confirmation: two requests racing with the same id
+    # must not both produce an order. Only the one that flips used_at from NULL wins.
+    consumed = db.execute(
+        update(Confirmation)
+        .where(Confirmation.id == record.id, Confirmation.used_at.is_(None))
+        .values(used_at=utcnow())
+    )
+    if consumed.rowcount != 1:
+        raise ToolError("CONFIRMATION_USED", "That confirmation id has already been used.",
+                        hint="Call preview_order again if the user wants to order again.")
     clear_cart(db, cart)
     db.flush()
     return order_payload(db, order)
