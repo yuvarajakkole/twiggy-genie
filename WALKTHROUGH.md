@@ -1,5 +1,11 @@
 # The 20-minute walkthrough: what to show and what to say
 
+How it works, from AccioJob's own mail: the link arrives within 24 hours of submitting, and there are
+48 hours to take it, in one sitting, on their AccioMatrix system with camera and mic on. A repo and a
+live link without it do not rank, so treat the walkthrough as part of the submission, not an afterthought.
+It is scored on the same solution they will already have opened, so nothing in the build should be
+something you have to explain away.
+
 They ask about three things: why the confirmation id lives in code, how the agent decides to ask versus
 act, and one eval failure and what you changed. Rehearse these three answers out loud once.
 
@@ -54,6 +60,15 @@ confirmation so it cannot drift between preview and placement. There is a test f
   and only the cleaned description ever leaves the service.
 - 35 tests: guardrails, every refusal path, MCP over the real transport with the official client, the
   agent loop against a scripted model.
+
+## Before the walkthrough starts
+
+- Camera and mic on, one screen, quiet room, no second monitor with notes on it. Have the live link
+  open in one tab, the repo in another, and `tests/` ready to show.
+- Read `app/orders.py::place_order` once, cold, the night before. It is the file they will ask about.
+- Re-run `python3 -m pytest tests -q` an hour before, so you know the number (35) and that it is green.
+- If they ask something you do not know, say what you would check and why. Guessing reads worse than
+  "I would look at the query plan there".
 
 ## Things to be honest about
 
