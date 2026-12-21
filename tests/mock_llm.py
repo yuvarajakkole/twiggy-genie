@@ -5,9 +5,10 @@ exercised without spending a real API key. It follows a fixed, sensible script:
 search, menu, add, preview, ask for confirmation, then place on the next turn.
 """
 import json
+import os
 
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 app = FastAPI()
 
@@ -105,6 +106,23 @@ async def completions(request: Request):
     body = await request.json()
     messages = body.get("messages", [])
     name, arguments = plan(messages)
+
+    # Some gateways (Gemini's compatibility layer among them) reject stream_options.
+    # MOCK_REJECT_STREAM_OPTIONS=1 makes the mock behave that way, so the client's
+    # fallback path is exercised by a test rather than by surprise in production.
+    if os.getenv("MOCK_REJECT_STREAM_OPTIONS") == "1" and body.get("stream_options"):
+        return JSONResponse(status_code=400, content={"error": "stream_options is not supported"})
+
+    if not body.get("stream"):
+        if name:
+            message = {"role": "assistant", "content": "",
+                       "tool_calls": [{"id": "call_mock_1", "type": "function",
+                                       "function": {"name": name, "arguments": json.dumps(arguments)}}]}
+        else:
+            message = {"role": "assistant", "content": arguments}
+        return JSONResponse({"id": "chatcmpl-mock", "object": "chat.completion", "model": "mock",
+                             "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+                             "usage": {"prompt_tokens": 500, "completion_tokens": 40}})
 
     def stream():
         if name:

@@ -121,3 +121,40 @@ def test_history_sanitises_half_finished_tool_turns():
     cleaned = _sanitise_history(messages)
     roles = [message["role"] for message in cleaned]
     assert roles == ["user", "user"], "the half-finished tool turn and its orphan result are dropped"
+
+
+def test_client_falls_back_when_the_provider_rejects_stream_options():
+    """Gemini's compatibility layer refuses stream_options; the client must still answer."""
+    import asyncio
+
+    mock_port = free_port()
+    env = dict(os.environ, MOCK_REJECT_STREAM_OPTIONS="1")
+    mock = subprocess.Popen([sys.executable, "-m", "uvicorn", "tests.mock_llm:app", "--host", "127.0.0.1",
+                             "--port", str(mock_port), "--log-level", "warning"], cwd=str(ROOT), env=env)
+    try:
+        assert wait_for(f"http://127.0.0.1:{mock_port}/docs"), "mock model did not start"
+        os.environ["LLM_BASE_URL"] = f"http://127.0.0.1:{mock_port}/v1"
+        os.environ["LLM_API_KEY"] = "test-key"
+        os.environ["LLM_MODEL"] = "mock"
+
+        from app.agent.llm import stream_chat
+        from app.config import settings
+        settings.llm_base_url = os.environ["LLM_BASE_URL"]
+        settings.llm_api_key = "test-key"
+
+        tokens = []
+
+        async def collect(text):
+            tokens.append(text)
+
+        result = asyncio.run(stream_chat([{"role": "user", "content": "hello"}], [], on_token=collect))
+        # The mock answers with a tool call for a fresh conversation; what matters here
+        # is that the non-streaming fallback returned a parsed result with usage at all.
+        assert result.tool_calls or result.text, "the fallback must still return a parsed answer"
+        assert result.input_tokens > 0 and result.output_tokens > 0
+    finally:
+        mock.terminate()
+        try:
+            mock.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            mock.kill()
