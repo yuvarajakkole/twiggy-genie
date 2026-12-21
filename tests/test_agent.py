@@ -104,3 +104,20 @@ def test_agent_reports_tool_refusals_without_breaking(stack):
     results = [event for event in events if event["type"] == "tool_result"]
     assert results, "the agent should have called at least one tool"
     assert any(event["type"] == "done" for event in events)
+
+
+def test_history_sanitises_half_finished_tool_turns():
+    from app.agent.loop import _sanitise_history
+
+    messages = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "a", "type": "function", "function": {"name": "view_cart", "arguments": "{}"}},
+            {"id": "b", "type": "function", "function": {"name": "view_cart", "arguments": "{}"}},
+        ]},
+        {"role": "tool", "tool_call_id": "a", "content": "{}"},      # b never arrived
+        {"role": "user", "content": "again"},
+    ]
+    cleaned = _sanitise_history(messages)
+    roles = [message["role"] for message in cleaned]
+    assert roles == ["user", "user"], "the half-finished tool turn and its orphan result are dropped"

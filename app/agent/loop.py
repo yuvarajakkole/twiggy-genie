@@ -25,6 +25,39 @@ MAX_HISTORY_MESSAGES = 40
 CART_TOOLS = {"add_to_cart", "view_cart", "preview_order", "place_order", "cancel_order"}
 
 
+def _sanitise_history(messages: list[dict]) -> list[dict]:
+    """Drop half-finished tool turns.
+
+    A crash between two tool calls, or a client that disconnects mid-turn, can leave
+    an assistant message whose tool_calls have no matching tool results. Providers
+    reject that shape, which would break the conversation for good. Anything
+    incomplete is dropped so the next turn still works.
+    """
+    cleaned: list[dict] = []
+    index = 0
+    while index < len(messages):
+        message = messages[index]
+        if message.get("role") == "assistant" and message.get("tool_calls"):
+            ids = [call["id"] for call in message["tool_calls"]]
+            results = messages[index + 1:index + 1 + len(ids)]
+            complete = (len(results) == len(ids)
+                        and all(result.get("role") == "tool" for result in results)
+                        and sorted(result.get("tool_call_id") for result in results) == sorted(ids))
+            if complete:
+                cleaned.append(message)
+                cleaned.extend(results)
+                index += 1 + len(results)
+            else:
+                index += 1                 # skip just this message; orphan results fall out below
+            continue
+        if message.get("role") == "tool":
+            index += 1                     # orphan result: skip it
+            continue
+        cleaned.append(message)
+        index += 1
+    return cleaned
+
+
 def _history_message(row: ChatMessage) -> dict:
     """Turn a stored row back into the message shape the model expects."""
     if row.role == "assistant" and row.tool_calls_json:
@@ -74,7 +107,7 @@ async def run_turn(user_id: str, session_id: str, message: str, emit: Emit) -> d
         ))[::-1]
 
         messages = [{"role": "system", "content": build_system_prompt(db, user)}]
-        messages += [_history_message(row) for row in history]
+        messages += _sanitise_history([_history_message(row) for row in history])
         messages.append({"role": "user", "content": message})
 
         db.add(ChatMessage(user_id=user.id, session_id=session_id, role="user", content=message))
