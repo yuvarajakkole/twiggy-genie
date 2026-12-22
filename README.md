@@ -55,7 +55,7 @@ Everything lives in `.env.example`. The only required secret is the model key:
 | `CONFIRMATION_TTL_MINUTES` | 10 | how long a preview stays valid |
 | `DELIVERY_FEE` / `FREE_DELIVERY_ABOVE` | 29 / 499 | delivery pricing |
 | `TRAVEL_MINUTES_PER_KM` | 3 | the distance half of the ETA |
-| `OPEN_HOURS_ENFORCED` | false | `true` refuses orders outside a kitchen's stated hours; off, `is_open` still reports them |
+| `OPEN_HOURS_ENFORCED` | false | `true` refuses orders outside a kitchen's stated hours; off, `is_open` means orderable and `outside_stated_hours` carries the clock fact |
 
 ### Test logins
 

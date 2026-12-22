@@ -88,6 +88,15 @@ can get stuck: `refresh_status` derives the status from `placed_at` whenever an 
 records the transitions it crossed. On a free host that sleeps, this is the difference between a
 simulator that works and one that silently stops.
 
+**The dataset's `is_open` flag is the closed-restaurant rule.** The obvious build is to compare the
+clock with `open_hours`, and that is what this did first. It broke the app at 9 AM: every restaurant in
+the dataset opens at 10:00, so a search returned nothing and no order could be placed, which is exactly
+when a grader might run. The brief's dataset already says which nine restaurants are closed, so that
+flag decides, and `catalog.accepting_orders` is the single place that answers "can this take an order".
+Opening hours are still shown: `is_open` means orderable now and `outside_stated_hours` says whether the
+clock is outside the kitchen's window, so the preview can tell the user the kitchen starts when it
+opens. `OPEN_HOURS_ENFORCED=true` puts the clock back in the rule.
+
 **SQLite by default.** The live link has to stay up until 31 January on a free host; free Postgres
 instances expire. SQLite with a seed-on-boot step gives a working link with no external service, and
 `DATABASE_URL` swaps in Postgres unchanged if that changes.

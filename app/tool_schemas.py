@@ -26,6 +26,8 @@ class MenuOut(ErrorOut, total=False):
     restaurant_id: str
     restaurant_name: str
     is_open: bool
+    outside_stated_hours: bool
+    open_hours: str
     description: str
     count: int
     dishes: list[dict]

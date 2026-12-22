@@ -86,7 +86,10 @@ def restaurant_payload(restaurant: Restaurant, profile: Profile, dishes: list[Di
         "description": restaurant.description_clean,
         "rating": restaurant.rating,
         "price_band": restaurant.price_band,
-        "is_open": is_open_now(restaurant),
+        # is_open means "can take an order now", which is what an assistant needs to know.
+        # outside_stated_hours carries the honest clock fact separately, so nothing is hidden.
+        "is_open": accepting_orders(restaurant),
+        "outside_stated_hours": not is_open_now(restaurant),
         "open_hours": restaurant.open_hours,
         "distance_km": round(haversine_km(profile.lat, profile.lng, restaurant.lat, restaurant.lng), 2),
         "eta_minutes": eta_minutes(profile.lat, profile.lng, restaurant.lat, restaurant.lng, prep),
@@ -166,7 +169,9 @@ def get_menu(db: Session, user: User, restaurant_id: str, max_price: int | None 
         "ok": True,
         "restaurant_id": restaurant.id,
         "restaurant_name": restaurant.name,
-        "is_open": is_open_now(restaurant),
+        "is_open": accepting_orders(restaurant),
+        "outside_stated_hours": not is_open_now(restaurant),
+        "open_hours": restaurant.open_hours,
         "description": restaurant.description_clean,
         "count": len(dishes),
         "dishes": dishes,
