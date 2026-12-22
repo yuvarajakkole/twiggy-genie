@@ -3,5 +3,7 @@ __pycache__/
 .venv/
 twiggy.db
 .env
-evals/results/
+evals/results/*
+!evals/results/latest.md
+!evals/results/latest.json
 .pytest_cache/
