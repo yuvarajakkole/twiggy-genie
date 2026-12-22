@@ -33,7 +33,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
                 "max_eta_minutes": {"type": "integer", "description": "Only restaurants that arrive within this many minutes."},
                 "city": {"type": "string", "description": "City to search in. Defaults to the user's city."},
                 "veg": {"type": "boolean", "description": "Only count vegetarian dishes for price and ETA."},
-                "open_only": {"type": "boolean", "description": "Skip closed restaurants. Default true."},
+                "open_only": {"type": "boolean", "description": "Skip restaurants the dataset marks closed. Default true."},
                 "limit": {"type": "integer", "description": "How many restaurants to return, 1-20. Default 8."},
             },
         },

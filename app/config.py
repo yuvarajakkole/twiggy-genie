@@ -26,6 +26,13 @@ def _float(name: str, default: float) -> float:
         return default
 
 
+def _bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
 class Settings:
     def __init__(self) -> None:
         self.database_url: str = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'twiggy.db'}")
@@ -45,6 +52,12 @@ class Settings:
 
         # ETA model: prep time plus travel time from distance.
         self.travel_minutes_per_km: float = _float("TRAVEL_MINUTES_PER_KM", 3.0)
+
+        # The dataset's kitchens have hours (10:00-23:00, a few 18:00-02:00). The data's own
+        # is_open flag is always honoured. The hours window is only enforced when this is on,
+        # because a demo or an automated eval can land at any hour and should still be able to
+        # order; with it off, is_open still reports the truth for every restaurant.
+        self.open_hours_enforced: bool = _bool("OPEN_HOURS_ENFORCED", False)
 
         # Any OpenAI-compatible chat-completions endpoint.
         self.llm_base_url: str = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")

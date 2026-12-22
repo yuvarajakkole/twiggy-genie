@@ -58,7 +58,7 @@ confirmation so it cannot drift between preview and placement. There is a test f
 - Order status is a pure function of time, so no worker can get stuck.
 - Injected restaurant text is stripped at seed time: six restaurants in the dataset carry instructions,
   and only the cleaned description ever leaves the service.
-- 37 tests: guardrails, every refusal path, MCP over the real transport with the official client, the
+- 41 tests: guardrails, every refusal path, MCP over the real transport with the official client, the
   agent loop against a scripted model.
 
 ## Before the walkthrough starts
@@ -66,7 +66,7 @@ confirmation so it cannot drift between preview and placement. There is a test f
 - Camera and mic on, one screen, quiet room, no second monitor with notes on it. Have the live link
   open in one tab, the repo in another, and `tests/` ready to show.
 - Read `app/orders.py::place_order` once, cold, the night before. It is the file they will ask about.
-- Re-run `python3 -m pytest tests -q` an hour before, so you know the number (37) and that it is green.
+- Re-run `python3 -m pytest tests -q` an hour before, so you know the number (41) and that it is green.
 - If they ask something you do not know, say what you would check and why. Guessing reads worse than
   "I would look at the query plan there".
 

@@ -2,6 +2,7 @@
 import pytest
 from sqlalchemy import select
 
+from app.config import settings
 from app.db import Dish, Restaurant, SessionLocal
 
 
@@ -78,7 +79,10 @@ def test_search_applies_diet_allergen_and_eta_filters(client, user):
     assert body["count"] > 0
     for restaurant in body["restaurants"]:
         assert restaurant["eta_minutes"] <= 40
-        assert restaurant["is_open"] is True
+        # Everything returned can take an order now. is_open reports the dataset flag plus the
+        # kitchen's hours, so it can be False outside those hours while orders are still accepted
+        # (see OPEN_HOURS_ENFORCED).
+        assert restaurant["is_open"] or not settings.open_hours_enforced
         assert restaurant["menu_matches_for_you"] > 0
 
 

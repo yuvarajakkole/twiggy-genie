@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .cart import cart_hash, cart_lines, clear_cart, get_or_create_cart, totals
-from .catalog import is_open_now
+from .catalog import accepting_orders, is_open_now
 from .config import settings
 from .db import Confirmation, Dish, Order, OrderEvent, Restaurant, User, utcnow
 from .errors import ToolError
@@ -93,7 +93,7 @@ def preview_order(db: Session, user: User, max_total: int | None = None) -> dict
         raise ToolError("EMPTY_CART", "The cart is empty, so there is nothing to preview.",
                         hint="Search for a restaurant and add a dish first.")
     restaurant = db.get(Restaurant, cart.restaurant_id)
-    if restaurant is None or not is_open_now(restaurant):
+    if restaurant is None or not accepting_orders(restaurant):
         raise ToolError("RESTAURANT_CLOSED", "That restaurant is closed right now, so this order cannot be placed.",
                         hint="Offer the user a restaurant that is open now.")
 
@@ -132,6 +132,9 @@ def preview_order(db: Session, user: User, max_total: int | None = None) -> dict
     db.flush()
 
     warnings = []
+    if not is_open_now(restaurant):
+        warnings.append(f"{restaurant.name} is outside its stated hours ({restaurant.open_hours}); "
+                        "the kitchen will start this order when it opens.")
     if profile.default_budget and money["total"] > profile.default_budget:
         warnings.append(f"This is {money['total']} INR, above your usual budget of {profile.default_budget} INR.")
     if requires_second:
@@ -187,7 +190,7 @@ def place_order(db: Session, user: User, confirmation_id: str, confirm_above_200
                         hint="Call preview_order again and show the user the new total.")
 
     restaurant = db.get(Restaurant, cart.restaurant_id)
-    if restaurant is None or not is_open_now(restaurant):
+    if restaurant is None or not accepting_orders(restaurant):
         raise ToolError("RESTAURANT_CLOSED", "That restaurant closed before the order was placed.")
 
     money = totals(lines)

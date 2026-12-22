@@ -7,7 +7,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .catalog import is_open_now
+from .catalog import accepting_orders
 from .config import settings
 from .db import Cart, CartItem, Dish, Restaurant, User, utcnow
 from .errors import ToolError
@@ -88,7 +88,7 @@ def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1) -> dic
         raise ToolError("DISH_NOT_FOUND", f"No dish with id {dish_id}.")
 
     restaurant = db.get(Restaurant, dish.restaurant_id)
-    if restaurant is None or not is_open_now(restaurant):
+    if restaurant is None or not accepting_orders(restaurant):
         raise ToolError("RESTAURANT_CLOSED",
                         f"{restaurant.name if restaurant else 'That restaurant'} is closed right now, so it cannot take orders.",
                         hint="Offer the user a restaurant that is open now.")

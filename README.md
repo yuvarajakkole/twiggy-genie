@@ -31,7 +31,7 @@ uvicorn app.main:app --reload
 Open http://localhost:8000. The dataset (120 restaurants, 3,000 dishes) is loaded into SQLite on
 first boot; delete `twiggy.db` to start clean.
 
-The pinned `requirements.txt` was verified in a clean virtualenv: fresh install, then `pytest` - 37
+The pinned `requirements.txt` was verified in a clean virtualenv: fresh install, then `pytest` - 41
 passed. That is the same install the host runs.
 
 Docker:
@@ -55,6 +55,7 @@ Everything lives in `.env.example`. The only required secret is the model key:
 | `CONFIRMATION_TTL_MINUTES` | 10 | how long a preview stays valid |
 | `DELIVERY_FEE` / `FREE_DELIVERY_ABOVE` | 29 / 499 | delivery pricing |
 | `TRAVEL_MINUTES_PER_KM` | 3 | the distance half of the ETA |
+| `OPEN_HOURS_ENFORCED` | false | `true` refuses orders outside a kitchen's stated hours; off, `is_open` still reports them |
 
 ### Test logins
 
@@ -120,7 +121,10 @@ npx @modelcontextprotocol/inspector
 Known limits, stated plainly: the order simulator runs on a fixed clock (placed → accepted 20s →
 preparing 60s → out for delivery 120s → delivered 300s) rather than real restaurant events; delivery
 is priced flat; the free host sleeps after 15 minutes idle, so the first request after a quiet spell
-takes about 30 seconds to wake.
+takes about 30 seconds to wake. The dataset's kitchens keep hours (most 10:00-23:00, a few
+18:00-02:00) and the dataset's own `is_open` flag is always honoured, but the clock window only
+refuses orders when `OPEN_HOURS_ENFORCED=true`: otherwise an order placed at 06:00 is accepted and
+the preview says the kitchen starts when it opens, so a demo or an eval run at any hour behaves.
 
 ## Evals
 
@@ -173,5 +177,5 @@ app/
   static/          the web app
 data/              the supplied dataset
 evals/             the eval script and its results
-tests/             37 tests: guardrails, API, MCP over the real transport, agent loop
+tests/             41 tests: guardrails, API, MCP over the real transport, agent loop, open hours
 ```

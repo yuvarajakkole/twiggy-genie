@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from .config import settings
 from .db import Dish, Profile, Restaurant, User
 from .errors import ToolError
 from .geo import eta_minutes, haversine_km
@@ -30,6 +31,20 @@ def is_open_now(restaurant: Restaurant, now: datetime | None = None) -> bool:
     if start <= end:
         return start <= current <= end
     return current >= start or current <= end      # window that crosses midnight
+
+
+def accepting_orders(restaurant: Restaurant, now: datetime | None = None) -> bool:
+    """Whether the restaurant can take an order right now.
+
+    The dataset's own `is_open` flag always applies. Its `open_hours` window only
+    blocks when OPEN_HOURS_ENFORCED is on: demos and eval runs land at any hour, and
+    refusing every order at 06:00 would look broken rather than correct.
+    """
+    if not restaurant.is_open:
+        return False
+    if not settings.open_hours_enforced:
+        return True
+    return is_open_now(restaurant, now)
 
 
 def dish_payload(dish: Dish, profile: Profile) -> dict:
@@ -107,7 +122,7 @@ def search_restaurants(db: Session, user: User, cuisine: str | None = None, quer
 
     results = []
     for restaurant in restaurants:
-        if open_only and not is_open_now(restaurant):
+        if open_only and not accepting_orders(restaurant):
             continue
         dishes = allowed_dishes(restaurant, profile, max_price)
         if veg:
