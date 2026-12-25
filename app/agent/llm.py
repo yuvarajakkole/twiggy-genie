@@ -23,6 +23,9 @@ class ToolCall:
     id: str
     name: str
     arguments: dict
+    # Some providers attach data to a tool call that must be echoed back verbatim on the
+    # next turn (Gemini 3 sends a thought_signature here and rejects the call without it).
+    extra: dict | None = None
 
 
 @dataclass
@@ -99,7 +102,9 @@ async def stream_chat(messages: list[dict], specs: list[dict], on_token=None,
                             await on_token(text)
                     for call in delta.get("tool_calls") or []:
                         index = call.get("index", 0)
-                        slot = partial.setdefault(index, {"id": "", "name": "", "arguments": ""})
+                        slot = partial.setdefault(index, {"id": "", "name": "", "arguments": "", "extra": None})
+                        if call.get("extra_content"):
+                            slot["extra"] = call["extra_content"]
                         if call.get("id"):
                             slot["id"] = call["id"]
                         function = call.get("function") or {}
@@ -121,7 +126,7 @@ async def stream_chat(messages: list[dict], specs: list[dict], on_token=None,
         except json.JSONDecodeError:
             arguments = {}
         result.tool_calls.append(ToolCall(id=slot["id"] or f"call_{index}", name=slot["name"],
-                                          arguments=arguments))
+                                          arguments=arguments, extra=slot.get("extra")))
     return result
 
 
@@ -148,5 +153,6 @@ async def _retry_without_usage(url, payload, headers, on_token, started, result,
         except json.JSONDecodeError:
             arguments = {}
         result.tool_calls.append(ToolCall(id=call.get("id") or f"call_{index}",
-                                          name=function.get("name", ""), arguments=arguments))
+                                          name=function.get("name", ""), arguments=arguments,
+                                          extra=call.get("extra_content")))
     return result

@@ -136,6 +136,7 @@ async def run_turn(user_id: str, session_id: str, message: str, emit: Emit) -> d
                     "id": call.id,
                     "type": "function",
                     "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+                    **({"extra_content": call.extra} if call.extra else {}),
                 } for call in result.tool_calls]
                 messages.append({"role": "assistant", "content": result.text or None,
                                  "tool_calls": tool_calls})
