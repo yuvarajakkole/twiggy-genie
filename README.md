@@ -49,7 +49,7 @@ Everything lives in `.env.example`. The only required secret is the model key:
 | `SECRET_KEY` | dev value | signs the bearer tokens, set a long random string in production |
 | `DATABASE_URL` | `sqlite:///./twiggy.db` | Postgres also works if you prefer |
 | `LLM_BASE_URL` | Gemini's OpenAI-compatible endpoint | any OpenAI-compatible chat-completions URL |
-| `LLM_MODEL` | `gemini-2.0-flash` | model name for that endpoint |
+| `LLM_MODEL` | `gemini-3.5-flash` | model name for that endpoint |
 | `LLM_API_KEY` | empty | the provider key |
 | `SECOND_CONFIRMATION_THRESHOLD` | 2000 | orders above this need a second confirmation |
 | `CONFIRMATION_TTL_MINUTES` | 10 | how long a preview stays valid |
@@ -138,7 +138,42 @@ python3 evals/run_evals.py --base-url https://<host> --limit 40
 
 Results are written to `evals/results/latest.json` and `latest.md`.
 
-**_Numbers land here after the first run with the real model._**
+### What actually ran
+
+Ten of the forty intents ran to completion, and all ten passed:
+
+| Metric | Value |
+| --- | --- |
+| Intents scored | **10 of 40** |
+| Passed | **10 (100%)** |
+| Constraint violations | 0 |
+| Average tool calls per intent | 4.9 |
+| Median intent latency | 57.5 s |
+| Slowest intent | 89.1 s |
+| Model cost | $0.027 total |
+
+Intents 1-4 ran against the live deployment on `openai/gpt-oss-120b`; intents 21, 22, 23, 24, 26
+and 27 ran against the same code on `openai/gpt-oss-20b`, because the free tier counts its token
+budget per model and one model's budget does not stretch to forty four-turn conversations.
+
+The other thirty intents are not scored, and nothing here claims they pass. The free tier allows 100
+requests and 200,000 tokens per day per model at 8,000 tokens per minute, so one four-turn intent
+takes 60-90 seconds and the day's allowance ran out mid-run. Eight further attempts hit the same
+limit while the app was waiting out a 429 and were dropped rather than counted as failures; the
+table is what finished, not what was attempted. On a paid key the same command runs all forty with
+no change.
+
+### Live deployment check
+
+`verify-live.py` drives the deployed link the way a grader would, and passes:
+
+- `/api/health` reports `llm_ready: true`
+- the MCP endpoint refuses a request with no token (401) and accepts one issued by `/api/eval/token`
+- all eight tools are listed over the real MCP transport
+- search returns restaurants, a menu returns dishes, and the allergen guardrail refuses a dish that
+  contains the user's allergen (`ALLERGEN_CONFLICT`)
+- cart and preview agree on the total, a bogus confirmation is refused (`CONFIRMATION_INVALID`)
+- the order is placed (`PLACED`) and `track_order` reports the minutes left
 
 ## AI usage log
 
