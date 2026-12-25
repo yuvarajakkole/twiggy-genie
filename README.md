@@ -40,6 +40,10 @@ Docker:
 docker compose up --build
 ```
 
+The live demo runs on Render's free plan, which spins a service down when it sits idle. The first
+request after a quiet spell can take about fifty seconds while the host wakes up; every request
+after that is fast. A slow first load is the host waking, not a crash.
+
 ### Environment
 
 Everything lives in `.env.example`. The only required secret is the model key:
