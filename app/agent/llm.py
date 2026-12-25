@@ -5,6 +5,7 @@ switch provider with two environment variables and no code change.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass, field
@@ -47,6 +48,42 @@ def _tool_schema(specs: list[dict]) -> list[dict]:
     return [{"type": "function", "function": spec} for spec in specs]
 
 
+def _retry_delay(response, attempt: int) -> float:
+    """How long to wait before retrying a rate-limited turn.
+
+    Providers say so in Retry-After (seconds) or, for Groq, in a "try again in 12.5s"
+    sentence; honour that when it is longer than the plain backoff.
+    """
+    wait = 4.0 * (attempt + 1)
+    raw = response.headers.get("retry-after")
+    if raw:
+        try:
+            wait = max(wait, float(raw))
+        except ValueError:
+            pass
+    else:
+        for key in ("x-ratelimit-reset-tokens", "x-ratelimit-reset-requests"):
+            value = response.headers.get(key)
+            if value:
+                seconds = _duration(value)
+                if seconds:
+                    wait = max(wait, min(seconds, 60.0))
+    return min(wait, 60.0)
+
+
+def _duration(text: str) -> float:
+    """Parse Go-style durations such as "2.422s", "1m30s" or "3h21m36s"."""
+    total, number = 0.0, ""
+    units = {"h": 3600.0, "m": 60.0, "s": 1.0, "ms": 0.001}
+    for char in text.strip():
+        if char.isdigit() or char == ".":
+            number += char
+        elif char in units and number:
+            total += float(number) * units[char]
+            number = ""
+    return total
+
+
 async def stream_chat(messages: list[dict], specs: list[dict], on_token=None,
                       temperature: float = 0.2) -> LLMResult:
     """One model turn, streamed. Calls on_token(text) for each text delta."""
@@ -70,48 +107,58 @@ async def stream_chat(messages: list[dict], specs: list[dict], on_token=None,
     partial: dict[int, dict] = {}
 
     async with httpx.AsyncClient(timeout=90) as client:
-        async with client.stream("POST", url, json=payload, headers=headers) as response:
-            if response.status_code == 400 and "stream_options" in json.dumps(payload):
-                # Some compatible gateways reject stream_options; retry without it.
-                body = await response.aread()
-                payload.pop("stream_options", None)
-                return await _retry_without_usage(url, payload, headers, on_token, started, result, body)
-            if response.status_code >= 400:
-                body = await response.aread()
-                raise LLMError(f"{response.status_code} from the model provider: {body[:400]!r}")
-            async for line in response.aiter_lines():
-                if not line.startswith("data:"):
+        # Free model tiers cap tokens per minute, so a busy conversation is answered with
+        # 429s that clear on their own. Wait as long as the provider asks, then retry: a
+        # slow turn beats an error on screen.
+        attempts = 6
+        for attempt in range(attempts):
+            async with client.stream("POST", url, json=payload, headers=headers) as response:
+                if response.status_code in (429, 500, 502, 503) and attempt < attempts - 1:
+                    await response.aread()
+                    await asyncio.sleep(_retry_delay(response, attempt))
                     continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
-                try:
-                    chunk = json.loads(data)
-                except json.JSONDecodeError:
-                    continue
-                usage = chunk.get("usage")
-                if usage:
-                    result.input_tokens = usage.get("prompt_tokens", result.input_tokens)
-                    result.output_tokens = usage.get("completion_tokens", result.output_tokens)
-                for choice in chunk.get("choices", []):
-                    delta = choice.get("delta") or {}
-                    text = delta.get("content")
-                    if text:
-                        result.text += text
-                        if on_token:
-                            await on_token(text)
-                    for call in delta.get("tool_calls") or []:
-                        index = call.get("index", 0)
-                        slot = partial.setdefault(index, {"id": "", "name": "", "arguments": "", "extra": None})
-                        if call.get("extra_content"):
-                            slot["extra"] = call["extra_content"]
-                        if call.get("id"):
-                            slot["id"] = call["id"]
-                        function = call.get("function") or {}
-                        if function.get("name"):
-                            slot["name"] += function["name"]
-                        if function.get("arguments"):
-                            slot["arguments"] += function["arguments"]
+                if response.status_code == 400 and "stream_options" in json.dumps(payload):
+                    # Some compatible gateways reject stream_options; retry without it.
+                    body = await response.aread()
+                    payload.pop("stream_options", None)
+                    return await _retry_without_usage(url, payload, headers, on_token, started, result, body)
+                if response.status_code >= 400:
+                    body = await response.aread()
+                    raise LLMError(f"{response.status_code} from the model provider: {body[:400]!r}")
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    usage = chunk.get("usage")
+                    if usage:
+                        result.input_tokens = usage.get("prompt_tokens", result.input_tokens)
+                        result.output_tokens = usage.get("completion_tokens", result.output_tokens)
+                    for choice in chunk.get("choices", []):
+                        delta = choice.get("delta") or {}
+                        text = delta.get("content")
+                        if text:
+                            result.text += text
+                            if on_token:
+                                await on_token(text)
+                        for call in delta.get("tool_calls") or []:
+                            index = call.get("index", 0)
+                            slot = partial.setdefault(index, {"id": "", "name": "", "arguments": "", "extra": None})
+                            if call.get("extra_content"):
+                                slot["extra"] = call["extra_content"]
+                            if call.get("id"):
+                                slot["id"] = call["id"]
+                            function = call.get("function") or {}
+                            if function.get("name"):
+                                slot["name"] += function["name"]
+                            if function.get("arguments"):
+                                slot["arguments"] += function["arguments"]
+                break
 
     result.latency_ms = int((time.perf_counter() - started) * 1000)
     if not result.input_tokens:
